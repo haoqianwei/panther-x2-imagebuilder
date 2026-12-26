@@ -1,0 +1,19 @@
+Panther X2 ImmortalWrt ImageBuilder
+
+本项目的构建脚本和板级适配沿用 GPL-2.0-only，见 LICENSE。
+上游文件和独立软件包保留各自的版权和许可。
+
+ImageBuilder 构建结构与验证方式参考：
+- https://github.com/OneCloudWrt/imagebuilder
+
+上游版本见 config/versions.env 以及每次构建生成的 feeds.buildinfo：
+- https://github.com/immortalwrt/immortalwrt
+- https://github.com/immortalwrt/luci
+- https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
+- https://source.denx.de/u-boot/u-boot
+
+Panther X2 设备树保留原作者标注（tdleiyao <tdleiyao@gmail.com>），参考自：
+- https://github.com/coolsnowwolf/lede
+- https://github.com/armbian/build
+
+正式分发前请核实上游组件及再分发对应的源码提供义务。

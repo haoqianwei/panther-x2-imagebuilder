@@ -1,0 +1,54 @@
+--- a/package/boot/uboot-rockchip/Makefile
++++ b/package/boot/uboot-rockchip/Makefile
+@@ -237,6 +237,13 @@ define U-Boot/nanopi-r3s-rk3566
+     friendlyarm_nanopi-r3s
+ endef
+ 
++define U-Boot/panther-x2-rk3566
++  $(U-Boot/rk3566/Default)
++  NAME:=Panther X2
++  BUILD_DEVICES:= \
++    panther_x2
++endef
++
+ define U-Boot/radxa-cm3-io-rk3566
+   $(U-Boot/rk3566/Default)
+   NAME:=CM3 IO
+@@ -542,6 +549,7 @@ UBOOT_TARGETS := \
+   radxa-e20c-rk3528 \
+   rock-2-rk3528 \
+   nanopi-r3s-rk3566 \
++  panther-x2-rk3566 \
+   radxa-cm3-io-rk3566 \
+   radxa-zero-3-rk3566 \
+   rock-3c-rk3566 \
+--- a/target/linux/rockchip/armv8/base-files/etc/board.d/02_network
++++ b/target/linux/rockchip/armv8/base-files/etc/board.d/02_network
+@@ -152,6 +152,9 @@ rockchip_setup_macs()
+ 		wan_mac=$(get_mac_binary "/sys/bus/i2c/devices/2-0051/eeprom" 0xfa)
+ 		lan_mac=$(macaddr_setbit_la "$wan_mac")
+ 		;;
++	panther,x2)
++		lan_mac=$(macaddr_generate_from_mmc_cid mmcblk0)
++		;;
+ 	xunlong,orangepi-r1-plus|\
+ 	xunlong,orangepi-r1-plus-lts)
+ 		lan_mac=$(cat /sys/class/net/eth1/address)
+--- a/target/linux/rockchip/image/armv8.mk
++++ b/target/linux/rockchip/image/armv8.mk
+@@ -346,6 +346,15 @@ define Device/nlnet_xiguapi-v3
+ endef
+ TARGET_DEVICES += nlnet_xiguapi-v3
+ 
++define Device/panther_x2
++  $(Device/rk3566)
++  DEVICE_VENDOR := Panther
++  DEVICE_MODEL := X2
++  DEVICE_DTS := rk3566-panther-x2
++  UBOOT_DEVICE_NAME := panther-x2-rk3566
++endef
++TARGET_DEVICES += panther_x2
++
+ define Device/pine64_rock64
+   $(Device/rk3328)
+   DEVICE_VENDOR := Pine64

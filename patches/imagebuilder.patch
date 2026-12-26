@@ -1,0 +1,82 @@
+--- a/include/feeds.mk
++++ b/include/feeds.mk
+@@ -49,8 +49,8 @@
+ define FeedSourcesAppendAPK
+ ( \
+-  echo '%U/targets/%S/packages/packages.adb'; \
++  $(if $(CONFIG_TARGET_rockchip_armv8),:;,echo '%U/targets/%S/packages/packages.adb';) \
+   $(strip $(if $(CONFIG_PER_FEED_REPO), \
+ 	echo '%U/packages/%A/base/packages.adb'; \
+-	$(if $(CONFIG_BUILDBOT), \
++	$(if $(if $(CONFIG_TARGET_rockchip_armv8),,$(CONFIG_BUILDBOT)), \
+ 		echo '%U/targets/%S/kmods/$(LINUX_VERSION)-$(LINUX_RELEASE)-$(LINUX_VERMAGIC)/packages.adb';) \
+ 	$(foreach feed,$(FEEDS_AVAILABLE), \
+--- a/target/imagebuilder/Makefile
++++ b/target/imagebuilder/Makefile
+@@ -49,4 +49,5 @@
+ 	$(call FeedSourcesAppendAPK,$(PKG_BUILD_DIR)/repositories)
+ 	$(VERSION_SED_SCRIPT) $(PKG_BUILD_DIR)/repositories
++	$(INSTALL_DATA) ./files/versions.env $(PKG_BUILD_DIR)/versions.env
+   endif
+ 
+@@ -70,10 +71,7 @@
+ 
+ ifeq ($(CONFIG_IB_STANDALONE),)
+-	$(FIND) $(call FeedPackageDir,libc) -type f \
+-	  \( \
+-		-name 'base-files$(PACKAGE_VERSION_SEPARATOR)*.$(PACKAGE_SUFFIX)' -or \
+-		-name 'libc$(PACKAGE_VERSION_SEPARATOR)*.$(PACKAGE_SUFFIX)' -or \
+-		-name 'kernel$(PACKAGE_VERSION_SEPARATOR)*.$(PACKAGE_SUFFIX)' \) \
+-	  -exec $(CP) -t $(PKG_BUILD_DIR)/packages {} +
++	# Keep custom Panther X2 kernel and board packages in the local target feed.
++	$(FIND) $(PACKAGE_DIR) -type f -name '*.$(PACKAGE_SUFFIX)' \
++		-exec $(CP) -t $(PKG_BUILD_DIR)/packages {} +
+ else
+ 	$(FIND) $(wildcard $(PACKAGE_SUBDIRS)) -type f -name '*.$(PACKAGE_SUFFIX)' \
+--- a/target/imagebuilder/files/Makefile
++++ b/target/imagebuilder/files/Makefile
+@@ -199,5 +199,5 @@
+ endif
+ 
+-package_index: FORCE
++package_index: FORCE _check_keys
+ 	@echo >&2
+ 	@echo Building package index... >&2
+@@ -211,7 +211,7 @@
+ 	$(OPKG) update >&2 || true
+ else
+-	(cd $(PACKAGE_DIR); $(APK) mkndx \
++	(cd $(PACKAGE_DIR); $(STAGING_DIR_HOST)/bin/apk mkndx \
+ 		$(if $(CONFIG_SIGNATURE_CHECK), --keys-dir $(APK_KEYS) --sign $(BUILD_KEY_APK_SEC)) \
+-		--allow-untrusted --output packages.adb *.apk) >/dev/null 2>/dev/null || true
++		--allow-untrusted --output packages.adb *.apk)
+ endif
+ 
+@@ -229,5 +229,5 @@
+ 	fi
+ else
+-	$(APK) add --arch $(ARCH_PACKAGES) --initdb
++	mkdir -p $(DL_DIR)
+ 	if [ -d "$(PACKAGE_DIR)" ] && ( \
+ 			[ ! -f "$(PACKAGE_DIR)/packages.adb" ] || \
+@@ -238,4 +238,5 @@
+ 		mkdir -p $(TARGET_DIR)/tmp; \
+ 	fi
++	$(APK) add --arch $(ARCH_PACKAGES) --initdb
+ endif
+ 
+@@ -245,5 +246,5 @@
+ 	@$(OPKG) list --size 2>/dev/null
+ else
+-	@$(APK) list --size 2>/dev/null
++	@$(APK) list --full
+ endif
+ 
+@@ -345,5 +346,5 @@
+ 		echo Generate local signing keys... >&2; \
+-		$(STAGING_DIR_HOST)/bin/openssl ecparam -name prime256v1 -genkey -noout -out $(BUILD_KEY_APK_SEC); \
++		OPENSSL_CONF=/dev/null $(STAGING_DIR_HOST)/bin/openssl ecparam -name prime256v1 -genkey -noout -out $(BUILD_KEY_APK_SEC); \
+ 		sed -i '1s/^/untrusted comment: Local build key\n/' $(BUILD_KEY_APK_SEC); \
+-		$(STAGING_DIR_HOST)/bin/openssl ec -in $(BUILD_KEY_APK_SEC) -pubout > $(BUILD_KEY_APK_PUB); \
++		OPENSSL_CONF=/dev/null $(STAGING_DIR_HOST)/bin/openssl ec -in $(BUILD_KEY_APK_SEC) -pubout > $(BUILD_KEY_APK_PUB); \
+ 		sed -i '1s/^/untrusted comment: Local build key\n/' $(BUILD_KEY_APK_PUB); \
