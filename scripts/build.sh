@@ -88,7 +88,7 @@ grep -Fx 'Package: luci' "$query/list" || die "package_list missing luci"
 make -C "$tmp" image PROFILE=panther_x2
 images="$tmp/bin/targets/rockchip/armv8"
 emmc_imgs=("$images"/*panther_x2*ext4-emmc.img)
-test "${#emmc_imgs[@]}" -eq 1 && test -s "${emmc_imgs[0]}" || die "Missing test emmc.img"
+[[ ${#emmc_imgs[@]} -eq 1 && -s ${emmc_imgs[0]} ]] || die "Missing test emmc.img"
 cmp <(dd if="${emmc_imgs[0]}" bs=512 skip=64 count=32704 status=none) \
     <(dd if=/dev/zero bs=512 count=32704 status=none) || \
     die "Unexpected non-zero bytes in reserved U-Boot area (sectors 64..32767)"
