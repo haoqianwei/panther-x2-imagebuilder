@@ -5,16 +5,16 @@ set -euo pipefail
 tree=$(mktemp -d)
 trap 'rm -rf "$tree"' EXIT
 
-for file in \
-    include/feeds.mk \
-    target/imagebuilder/Makefile \
-    target/imagebuilder/files/Makefile \
-    package/boot/uboot-rockchip/Makefile \
-    target/linux/rockchip/armv8/base-files/etc/board.d/02_network \
-    target/linux/rockchip/image/armv8.mk; do
+found=0
+while IFS= read -r file; do
+    [[ -n $file ]] || continue
+    found=1
     mkdir -p "$tree/$(dirname "$file")"
     curl -fsSL --retry 3 --retry-all-errors \
         "https://raw.githubusercontent.com/immortalwrt/immortalwrt/$IMMORTAL_COMMIT/$file" -o "$tree/$file"
+done < <(awk '/^--- a\// { sub(/^a\//, "", $2); print $2 }' patches/*.patch | LC_ALL=C sort -u)
+(( found )) || { echo "No patched upstream files found" >&2; exit 1; }
+
+for patch in patches/*.patch; do
+    git -C "$tree" apply "$PWD/$patch"
 done
-git -C "$tree" apply "$PWD/patches/imagebuilder.patch"
-git -C "$tree" apply "$PWD/patches/panther-x2.patch"

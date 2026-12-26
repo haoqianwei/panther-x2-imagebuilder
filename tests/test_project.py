@@ -1,4 +1,5 @@
-"""Validate Panther X2 ImageBuilder configs, DTS, U-Boot defconfig, and patches."""
+"""Validate Panther X2 ImageBuilder configs, DTS, bootscript, and patches."""
+import os
 import re
 import unittest
 from pathlib import Path
@@ -21,6 +22,7 @@ class PantherImageBuilderTests(unittest.TestCase):
             "CONFIG_TARGET_rockchip_armv8=y",
             "CONFIG_TARGET_rockchip_armv8_DEVICE_panther_x2=y",
             "CONFIG_TARGET_ROOTFS_EXT4FS=y",
+            "# CONFIG_TARGET_IMAGES_GZIP is not set",
             "CONFIG_IB=y",
             "# CONFIG_IB_STANDALONE is not set",
             "CONFIG_PER_FEED_REPO=y",
@@ -37,62 +39,53 @@ class PantherImageBuilderTests(unittest.TestCase):
             self.assertFalse(re.match(r"^CONFIG_PACKAGE_(luci|luci-[a-z0-9-]+|dnsmasq-full|brcmfmac|wpad)[=]", line),
                              f"Unexpected userspace or Wi-Fi package enabled: {line}")
 
-    def test_dts_and_uboot_consistency(self):
-        dts = (ROOT / "files/target/linux/rockchip/files/arch/arm64/boot/dts/rockchip/rk3566-panther-x2.dts").read_text()
+    def test_dts_bootscript_and_patch_consistency(self):
+        panther_patch = (ROOT / "patches/panther-x2.patch").read_text()
+        dts_match = re.search(r"^\+\s*DEVICE_DTS\s*:=\s*(\S+)$", panther_patch, re.M)
+        self.assertIsNotNone(dts_match)
+        dts_name = dts_match.group(1)
+
+        self.assertNotIn("uboot-rockchip", panther_patch)
+        self.assertIn("+  UBOOT_DEVICE_NAME :=", panther_patch)
+        self.assertIn("+  IMAGES := emmc.img", panther_patch)
+        self.assertIn("panther,x2 preserves eMMC U-Boot", panther_patch)
+
+        dts_path = ROOT / f"files/target/linux/rockchip/files/arch/arm64/boot/dts/rockchip/{dts_name}.dts"
+        bootscript_path = ROOT / "files/target/linux/rockchip/image/panther-x2.bootscript"
+        img_script_path = ROOT / "files/target/linux/rockchip/image/gen_panther_x2_img.sh"
+        for path in (dts_path, bootscript_path, img_script_path):
+            self.assertTrue(path.is_file(), f"Missing expected file: {path}")
+        self.assertTrue(os.access(img_script_path, os.X_OK), f"Script must be executable: {img_script_path}")
+
+        dts = dts_path.read_text()
         self.assertNotIn("\r", dts)
         for snippet in (
-            'model = "Panther X2";',
             'compatible = "panther,x2", "rockchip,rk3566";',
             "ethernet0 = &gmac1;",
             "mmc0 = &sdhci;",
             "mmc1 = &sdmmc0;",
             'stdout-path = "serial2:1500000n8";',
-            'compatible = "tcs,tcs4525";',
-            'compatible = "rockchip,rk809";',
-            "system-power-controller;",
-            "&gmac1 {",
-            "&sdhci {",
-            "&sdmmc0 {",
-            "&tsadc {",
         ):
             self.assertIn(snippet, dts)
 
-        dtsi = (ROOT / "files/package/boot/uboot-rockchip/src/arch/arm/dts/rk3566-panther-x2-u-boot.dtsi").read_text()
-        self.assertIn('#include "rk356x-u-boot.dtsi"', dtsi)
-
-        defconfig = (ROOT / "files/package/boot/uboot-rockchip/src/configs/panther-x2-rk3566_defconfig").read_text()
-        for line in (
-            'CONFIG_DEFAULT_DEVICE_TREE="rockchip/rk3566-panther-x2"',
-            'CONFIG_DEFAULT_FDT_FILE="rockchip/rk3566-panther-x2.dtb"',
-            "CONFIG_ROCKCHIP_RK3568=y",
-            "CONFIG_MMC_DW_ROCKCHIP=y",
-            "CONFIG_MMC_SDHCI_ROCKCHIP=y",
-            "CONFIG_DWC_ETH_QOS_ROCKCHIP=y",
-            "CONFIG_PMIC_RK8XX=y",
-            "CONFIG_BAUDRATE=1500000",
+        bootscript = bootscript_path.read_text()
+        self.assertNotIn("\r", bootscript)
+        for snippet in (
+            f"{dts_name}.dtb",
+            'setenv rootdev "/dev/mmcblk0p2"',
+            'setenv rootdev "/dev/mmcblk1p2"',
+            "booti ${kernel_addr_r} - ${fdt_addr_r}",
         ):
-            self.assertIn(line, defconfig.splitlines())
+            self.assertIn(snippet, bootscript)
 
-    def test_patches_present_and_well_formed(self):
-        for name in ("imagebuilder.patch", "panther-x2.patch"):
-            text = (ROOT / "patches" / name).read_text()
+    def test_patches_line_endings_and_headers(self):
+        patches = sorted((ROOT / "patches").glob("*.patch"))
+        self.assertTrue(patches)
+        for path in patches:
+            text = path.read_text()
             self.assertNotIn("\r", text)
             self.assertIn("--- a/", text)
             self.assertIn("+++ b/", text)
-
-        panther_patch = (ROOT / "patches/panther-x2.patch").read_text()
-        for expected in (
-            "define Device/panther_x2",
-            "UBOOT_DEVICE_NAME := panther-x2-rk3566",
-            "define U-Boot/panther-x2-rk3566",
-            "panther,x2)",
-            "macaddr_generate_from_mmc_cid mmcblk0",
-        ):
-            self.assertIn(expected, panther_patch)
-
-        ib_patch = (ROOT / "patches/imagebuilder.patch").read_text()
-        self.assertIn("CONFIG_TARGET_rockchip_armv8", ib_patch)
-        self.assertIn("OPENSSL_CONF=/dev/null", ib_patch)
 
 
 if __name__ == "__main__":

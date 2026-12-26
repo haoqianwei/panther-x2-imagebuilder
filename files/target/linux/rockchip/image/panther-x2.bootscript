@@ -1,0 +1,17 @@
+setenv rootdev ""
+if test "${devtype}:${devnum}" = "mmc:0"; then
+	setenv rootdev "/dev/mmcblk0p2"
+fi
+if test "${devtype}:${devnum}" = "mmc:1"; then
+	setenv rootdev "/dev/mmcblk1p2"
+fi
+if test "${rootdev}" = ""; then
+	part uuid ${devtype} ${devnum}:2 uuid
+	setenv rootdev "PARTUUID=${uuid}"
+fi
+
+setenv bootargs "coherent_pool=2M console=ttyS2,1500000 earlycon=uart8250,mmio32,0xfe660000 root=${rootdev} rw rootwait"
+
+load ${devtype} ${devnum}:${distro_bootpart} ${kernel_addr_r} ${prefix}Image
+load ${devtype} ${devnum}:${distro_bootpart} ${fdt_addr_r} ${prefix}rk3566-panther-x2.dtb
+booti ${kernel_addr_r} - ${fdt_addr_r}
