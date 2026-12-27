@@ -33,6 +33,7 @@ class PantherImageBuilderTests(unittest.TestCase):
             "# CONFIG_FEED_video is not set",
             "CONFIG_USE_APK=y",
             "CONFIG_PACKAGE_autocore=m",
+            "CONFIG_PACKAGE_automount=m",
             "CONFIG_PACKAGE_kmod-tun=y",
             "CONFIG_PACKAGE_kmod-nft-tproxy=y",
             "CONFIG_PACKAGE_kmod-nft-socket=y",

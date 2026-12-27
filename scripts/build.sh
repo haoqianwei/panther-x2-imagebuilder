@@ -81,7 +81,7 @@ fi
 # Inventory the unmodified archive before make creates indexes or downloads APKs.
 find "$tmp/packages" -type f -name '*.apk' -exec basename {} \; | LC_ALL=C sort > out/packages.txt
 test -s out/packages.txt || die "No target APKs found in ImageBuilder"
-for pkg in autocore libatomic1 libpthread librt; do
+for pkg in autocore automount libatomic1 libpthread librt; do
     grep -Eq "^${pkg}-" out/packages.txt || die "Missing $pkg in target feed"
 done
 if grep -E '^(luci-|dnsmasq-|ip-full-|parted-|uboot-rockchip-)' out/packages.txt; then
