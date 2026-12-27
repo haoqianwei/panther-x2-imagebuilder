@@ -11,6 +11,16 @@ for patch in "$PWD"/patches/*.patch; do
 done
 cp config/versions.env openwrt/target/imagebuilder/files/
 cp -R files/. openwrt/
+loader=openwrt/target/linux/rockchip/image/ophub
+mkdir "$loader"
+for file in idbloader.img u-boot.itb; do
+    curl -fsSL --retry 3 --retry-all-errors \
+        "https://raw.githubusercontent.com/ophub/u-boot/$OPHUB_UBOOT_COMMIT/u-boot/rockchip/panther-x2/$file" \
+        -o "$loader/$file"
+done
+printf '%s  idbloader.img\n%s  u-boot.itb\n' "$IDBLOADER_SHA256" "$UBOOT_ITB_SHA256" > "$loader/SHA256SUMS"
+(cd "$loader" && sha256sum -c SHA256SUMS)
+cp NOTICE "$loader/"
 (
     cd openwrt
     if [[ ${GITHUB_ACTIONS:-} == true ]]; then
@@ -89,11 +99,17 @@ make -C "$tmp" image PROFILE=panther_x2
 images="$tmp/bin/targets/rockchip/armv8"
 emmc_imgs=("$images"/*panther_x2*ext4-emmc.img)
 [[ ${#emmc_imgs[@]} -eq 1 && -s ${emmc_imgs[0]} ]] || die "Missing test emmc.img"
-cmp <(dd if="${emmc_imgs[0]}" bs=512 skip=64 count=32704 status=none) \
-    <(dd if=/dev/zero bs=512 count=32704 status=none) || \
-    die "Unexpected non-zero bytes in reserved U-Boot area (sectors 64..32767)"
+upgrades=("$images"/*panther_x2*ext4-sysupgrade.tar)
+[[ ${#upgrades[@]} -eq 1 && -s ${upgrades[0]} ]] || die "Missing test sysupgrade.tar"
+diff -r "$loader" "$tmp/target/linux/rockchip/image/ophub"
+"$tmp/staging_dir/host/bin/fwtool" -q -i "$work/meta.json" "${upgrades[0]}"
+jq -e '.supported_devices == ["panther,x2"]' "$work/meta.json"
+python3 scripts/check-images.py "${emmc_imgs[0]}" "${upgrades[0]}" "$loader"
+cmp files/target/linux/rockchip/armv8/base-files/lib/upgrade/panther.sh \
+    "$tmp"/build_dir/target-*/root-rockchip/lib/upgrade/panther.sh
+grep '^resize2fs ' "$images"/*.manifest || die "Test image missing resize2fs"
+test -s "$tmp"/build_dir/target-*/root-rockchip/etc/e2fsck.conf || die "Test image missing e2fsck.conf"
 grep '^kernel ' "$images"/*.manifest || die "Test image manifest missing kernel"
-grep '^luci ' "$images"/*.manifest || die "Test image manifest missing luci"
 cmp "$tmp/repositories" "$tmp"/build_dir/target-*/root-rockchip/etc/apk/repositories.d/distfeeds.list || \
     die "Runtime distfeeds.list differs from ImageBuilder repositories"
 

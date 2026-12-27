@@ -15,18 +15,6 @@ ROOTFSSIZE="$5"
 
 rm -f "$OUTPUT"
 
-# Reserve the first 16 MiB (32768 sectors) for existing Rockchip idbloader + U-Boot.
-layout=$(ptgen -o "$OUTPUT" -h 16 -s 63 -g -l 16384 -t ef -p "${BOOTFSSIZE}m" -t 83 -p "${ROOTFSSIZE}m")
-
-# ptgen prints two whitespace-separated offset/length pairs in bytes.
-set -f
-# shellcheck disable=SC2086
-set -- $layout
-[ "$#" -eq 4 ]
-[ "$1" -eq 16777216 ]
-[ "$(wc -c < "$BOOTFS")" -le "$2" ]
-[ "$(wc -c < "$ROOTFS")" -le "$4" ]
-
 # Repair make_ext4fs inode bitmap padding on a private copy before assembly.
 checked=$(mktemp "${OUTPUT}.rootfs.XXXXXX")
 trap 'rm -f "$checked"' EXIT
@@ -39,7 +27,38 @@ case "$rc" in
 esac
 e2fsck -fn "$checked"
 
-truncate -s "$(($3 + $4))" "$OUTPUT"
+case "$OUTPUT" in
+	*-sysupgrade.tar)
+		# Standard sysupgrade tar, with a complete FAT partition as the kernel payload.
+		sh "$TOPDIR/scripts/sysupgrade-tar.sh" --board panther_x2 \
+			--kernel "$BOOTFS" --rootfs "$checked" "$OUTPUT"
+		exit 0
+		;;
+esac
+
+loader="$(dirname "$0")/ophub"
+(cd "$loader" && sha256sum -c SHA256SUMS)
+[ "$(wc -c < "$loader/idbloader.img")" -le "$(((16384 - 64) * 512))" ]
+[ "$(wc -c < "$loader/u-boot.itb")" -le "$(((32768 - 16384) * 512))" ]
+
+# Reserve the first 16 MiB (32768 sectors) for the Rockchip boot chain.
+layout=$(ptgen -o "$OUTPUT" -h 16 -s 63 -g -D -d 0 -l 16384 -t ef -p "${BOOTFSSIZE}m" -t 83 -p "${ROOTFSSIZE}m")
+
+# ptgen prints two whitespace-separated offset/length pairs in bytes.
+set -f
+# shellcheck disable=SC2086
+set -- $layout
+[ "$#" -eq 4 ]
+[ "$1" -eq 16777216 ]
+[ "$(wc -c < "$BOOTFS")" -le "$2" ]
+[ "$(wc -c < "$checked")" -le "$4" ] || {
+	echo "Checked root filesystem exceeds partition size" >&2
+	exit 1
+}
+
+# ptgen -d 0 places the backup GPT after p2. Keep it intact.
+dd bs=512 if="$loader/idbloader.img" of="$OUTPUT" seek=64 conv=notrunc
+dd bs=512 if="$loader/u-boot.itb" of="$OUTPUT" seek=16384 conv=notrunc
 BOOTOFFSET="$(($1 / 512))"
 ROOTFSOFFSET="$(($3 / 512))"
 

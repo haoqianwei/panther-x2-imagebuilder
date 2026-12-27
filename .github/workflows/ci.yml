@@ -20,7 +20,9 @@ jobs:
           shellcheck --version
           "$RUNNER_TEMP/actionlint"
       - name: Check shell scripts
-        run: shellcheck -e SC1091 scripts/*.sh files/target/linux/rockchip/image/*.sh
+        run: |
+          shellcheck -e SC1091 scripts/*.sh files/target/linux/rockchip/image/*.sh
+          shellcheck files/target/linux/rockchip/armv8/base-files/lib/upgrade/panther.sh
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
       - name: Check upstream patches

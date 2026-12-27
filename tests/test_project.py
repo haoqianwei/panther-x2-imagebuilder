@@ -15,6 +15,10 @@ class PantherImageBuilderTests(unittest.TestCase):
         self.assertRegex(entries["IMMORTAL_COMMIT"], r"^[0-9a-f]{40}$")
         self.assertRegex(entries["KERNEL_VERSION"], r"^\d+\.\d+\.\d+$")
 
+        self.assertRegex(entries["OPHUB_UBOOT_COMMIT"], r"^[0-9a-f]{40}$")
+        for key in ("IDBLOADER_SHA256", "UBOOT_ITB_SHA256"):
+            self.assertRegex(entries[key], r"^[0-9a-f]{64}$")
+
     def test_config_invariants(self):
         lines = set((ROOT / "config/panther-x2.config").read_text().splitlines())
         for required in (
@@ -47,8 +51,8 @@ class PantherImageBuilderTests(unittest.TestCase):
 
         self.assertNotIn("uboot-rockchip", panther_patch)
         self.assertIn("+  UBOOT_DEVICE_NAME :=", panther_patch)
-        self.assertIn("+  IMAGES := emmc.img", panther_patch)
-        self.assertIn("panther,x2 preserves eMMC U-Boot", panther_patch)
+        self.assertIn("+  IMAGES := emmc.img sysupgrade.tar", panther_patch.splitlines())
+        self.assertIn("IMAGE/sysupgrade.tar := panther-x2-img | append-metadata", panther_patch)
 
         dts_path = ROOT / f"files/target/linux/rockchip/files/arch/arm64/boot/dts/rockchip/{dts_name}.dts"
         bootscript_path = ROOT / "files/target/linux/rockchip/image/panther-x2.bootscript"

@@ -17,3 +17,7 @@ Panther X2 设备树保留原作者标注（tdleiyao <tdleiyao@gmail.com>），�
 - https://github.com/armbian/build
 
 正式分发前请核实上游组件及再分发对应的源码提供义务。
+
+安装镜像包含 ophub 提供的 Panther X2 预编译 idbloader.img 和 u-boot.itb。
+文件来自 https://github.com/ophub/u-boot/tree/main/u-boot/rockchip/panther-x2
+具体提交和 SHA256 见工具包根目录 versions.env。引导组件保留各自的许可证。

@@ -12,34 +12,20 @@
  		lan_mac=$(cat /sys/class/net/eth1/address)
 --- a/target/linux/rockchip/armv8/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/rockchip/armv8/base-files/lib/upgrade/platform.sh
-@@ -3,6 +3,13 @@ REQUIRE_IMAGE_METADATA=1
+@@ -1,4 +1,13 @@
+ REQUIRE_IMAGE_METADATA=1
+ 
++if [ "$(board_name)" = "panther,x2" ]; then
++	RAMFS_COPY_BIN="$RAMFS_COPY_BIN mktemp jsonfilter e2fsck resize2fs"
++	RAMFS_COPY_DATA="$RAMFS_COPY_DATA /etc/e2fsck.conf"
++	platform_check_image() { panther_image check "$1" || return 74; }
++	platform_do_upgrade() { panther_image write "$1" || exit 1; }
++	platform_copy_config() { panther_copy_config || exit 1; }
++	return 0
++fi
++
  platform_check_image() {
  	local diskdev partdev diff
- 
-+	case "$(board_name)" in
-+	panther,x2)
-+		echo "panther,x2 preserves eMMC U-Boot; flash via TF card instead of sysupgrade" >&2
-+		return 1
-+		;;
-+	esac
-+
- 	export_bootdevice && export_partdevice diskdev 0 || {
- 		echo "Unable to determine upgrade device"
- 		return 1
-@@ -40,6 +47,13 @@ platform_copy_config() {
- platform_do_upgrade() {
- 	local diskdev partdev diff
- 
-+	case "$(board_name)" in
-+	panther,x2)
-+		echo "panther,x2 preserves eMMC U-Boot; refusing raw disk sysupgrade" >&2
-+		exit 1
-+		;;
-+	esac
-+
- 	export_bootdevice && export_partdevice diskdev 0 || {
- 		echo "Unable to determine upgrade device"
- 		return 1
 --- a/target/linux/rockchip/image/Makefile
 +++ b/target/linux/rockchip/image/Makefile
 @@ -62,6 +62,19 @@ define Build/pine64-bin
@@ -54,7 +40,7 @@
 +	mcopy -i $@.boot $@.boot.scr ::boot.scr
 +	mcopy -i $@.boot $(IMAGE_KERNEL) ::Image
 +	mcopy -i $@.boot $(KDIR)/image-$(firstword $(DEVICE_DTS)).dtb ::$(firstword $(DEVICE_DTS)).dtb
-+	./gen_panther_x2_img.sh $@ $@.boot $(IMAGE_ROOTFS) \
++	TOPDIR="$(TOPDIR)" ./gen_panther_x2_img.sh $@ $@.boot $(IMAGE_ROOTFS) \
 +		$(CONFIG_TARGET_KERNEL_PARTSIZE) $(CONFIG_TARGET_ROOTFS_PARTSIZE)
 +	$(RM) -f $@.boot $@.boot.scr
 +endef
@@ -64,7 +50,7 @@
    PROFILES := Default
 --- a/target/linux/rockchip/image/armv8.mk
 +++ b/target/linux/rockchip/image/armv8.mk
-@@ -346,6 +346,19 @@ define Device/nlnet_xiguapi-v3
+@@ -346,6 +346,21 @@ define Device/nlnet_xiguapi-v3
  endef
  TARGET_DEVICES += nlnet_xiguapi-v3
  
@@ -76,7 +62,9 @@
 +  UBOOT_DEVICE_NAME :=
 +  KERNEL := kernel-bin
 +  KERNEL_DEPENDS = $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb
-+  IMAGES := emmc.img
++  DEVICE_PACKAGES += resize2fs
++  IMAGES := emmc.img sysupgrade.tar
++  IMAGE/sysupgrade.tar := panther-x2-img | append-metadata
 +  IMAGE/emmc.img := panther-x2-img
 +endef
 +TARGET_DEVICES += panther_x2
